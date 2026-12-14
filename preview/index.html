@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Codex Usage</title>
+  <style>
+    :root {
+      --bg: #0f141b;
+      --panel: #171d27;
+      --ink: #e8eef7;
+      --muted: #8b97a8;
+      --five: #10a37f;
+      --week: #58a6ff;
+      --accent: #ffb347;
+      --line: #2a3342;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(1000px 500px at 10% -10%, #16352c 0%, transparent 55%),
+        radial-gradient(800px 400px at 100% 0%, #1b2a44 0%, transparent 50%),
+        var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+    h1 {
+      font-family: "IBM Plex Serif", Georgia, serif;
+      font-weight: 600;
+      font-size: clamp(2rem, 4vw, 2.8rem);
+      margin: 0 0 8px;
+      letter-spacing: -0.02em;
+    }
+    .sub { color: var(--muted); margin-bottom: 28px; }
+    .badge {
+      display: inline-block;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-right: 8px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 800px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .stat {
+      background: color-mix(in srgb, var(--panel) 92%, black);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px 18px;
+    }
+    .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+    .stat .value { font-size: 2rem; font-weight: 600; margin-top: 6px; }
+    .stat .hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    section {
+      background: color-mix(in srgb, var(--panel) 92%, black);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    section h2 {
+      margin: 0 0 14px;
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+    canvas { width: 100%; height: auto; display: block; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--line);
+    }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .bar {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--line);
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .bar > span { display: block; height: 100%; }
+    .five { color: var(--five); }
+    .week { color: var(--week); }
+    .foot { color: var(--muted); font-size: 12px; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="badge" id="sourceBadge">loading</div>
+    <div class="badge" id="planBadge"></div>
+    <h1>Codex usage</h1>
+    <p class="sub" id="cycleLine">ChatGPT plan windows</p>
+
+    <div class="grid">
+      <div class="stat">
+        <div class="label">5-hour window</div>
+        <div class="value five" id="fivePct">—</div>
+        <div class="hint" id="fiveReset"></div>
+        <div class="bar"><span id="fiveBar" style="width:0%;background:var(--five)"></span></div>
+      </div>
+      <div class="stat">
+        <div class="label">Weekly window</div>
+        <div class="value week" id="weekPct">—</div>
+        <div class="hint" id="weekReset"></div>
+        <div class="bar"><span id="weekBar" style="width:0%;background:var(--week)"></span></div>
+      </div>
+      <div class="stat">
+        <div class="label">Local tokens</div>
+        <div class="value" id="tokenTotal">—</div>
+        <div class="hint" id="tokenHint"></div>
+        <div class="bar"><span id="tokenBar" style="width:0%;background:var(--accent)"></span></div>
+      </div>
+    </div>
+
+    <section>
+      <h2>Daily tokens</h2>
+      <canvas id="dailyChart" width="1000" height="280"></canvas>
+    </section>
+
+    <section>
+      <h2>Models in local logs</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th><th>Pool</th><th>Tokens</th><th>Share</th><th>Requests</th>
+          </tr>
+        </thead>
+        <tbody id="modelBody"></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Daily breakdown</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th><th>Input</th><th>Cache</th><th>Output</th><th>Total</th>
+          </tr>
+        </thead>
+        <tbody id="dayBody"></tbody>
+      </table>
+    </section>
+
+    <p class="foot" id="foot"></p>
+  </main>
+  <script>
+    const data = {"source": "demo", "quota_source": "demo", "email": "demo@example.com", "plan_name": "plus", "allowed": true, "limit_reached": false, "windows": [{"kind": "5h", "title": "5-hour window", "used_percent": 63.0, "window_seconds": 18000, "resets_at": "2026-12-14T07:32:24.535570+00:00", "reset_in_seconds": 8040, "reset_label": "2h 14m"}, {"kind": "7d", "title": "Weekly window", "used_percent": 33.0, "window_seconds": 604800, "resets_at": "2026-12-18T11:18:24.535570+00:00", "reset_in_seconds": 367200, "reset_label": "4d 6h"}], "extra_limits": [], "five_hour_percent": 63.0, "weekly_percent": 33.0, "reset_label": "2h", "credits_balance": "0", "has_credits": false, "unlimited_credits": false, "reset_credits": 1, "models": [{"name": "gpt-6.3-astra", "pool": "Codex", "input_tokens": 8200000, "cached_input_tokens": 7900000, "cache_write_tokens": 0, "output_tokens": 58000, "reasoning_tokens": 1200, "total_tokens": 8258000, "requests": 180, "token_share": 44.6}, {"name": "gpt-6.2-astra", "pool": "Codex", "input_tokens": 4100000, "cached_input_tokens": 3950000, "cache_write_tokens": 0, "output_tokens": 41000, "reasoning_tokens": 6400, "total_tokens": 4141000, "requests": 92, "token_share": 22.4}, {"name": "gpt-6.1-sol", "pool": "Codex", "input_tokens": 3600000, "cached_input_tokens": 3410000, "cache_write_tokens": 0, "output_tokens": 22000, "reasoning_tokens": 2100, "total_tokens": 3622000, "requests": 54, "token_share": 19.6}, {"name": "codex-auto-review", "pool": "Review", "input_tokens": 42000, "cached_input_tokens": 31000, "cache_write_tokens": 0, "output_tokens": 1800, "reasoning_tokens": 600, "total_tokens": 43800, "requests": 8, "token_share": 0.2}, {"name": "gpt-5.4", "pool": "Codex", "input_tokens": 2400000, "cached_input_tokens": 2210000, "cache_write_tokens": 0, "output_tokens": 36000, "reasoning_tokens": 4800, "total_tokens": 2436000, "requests": 40, "token_share": 13.2}], "days": [{"date": "2026-11-30", "input_tokens": 420000, "cached_input_tokens": 390000, "output_tokens": 8400, "total_tokens": 428400, "requests": 18, "models": {"gpt-6.3-astra": 214200, "gpt-6.1-sol": 128520}}, {"date": "2026-12-01", "input_tokens": 510000, "cached_input_tokens": 470000, "output_tokens": 9100, "total_tokens": 519100, "requests": 21, "models": {"gpt-6.3-astra": 259550, "gpt-6.1-sol": 155730}}, {"date": "2026-12-02", "input_tokens": 180000, "cached_input_tokens": 160000, "output_tokens": 3200, "total_tokens": 183200, "requests": 7, "models": {"gpt-6.3-astra": 91600, "gpt-6.1-sol": 54960}}, {"date": "2026-12-03", "input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "total_tokens": 0, "requests": 0, "models": {"gpt-6.3-astra": 0, "gpt-6.1-sol": 0}}, {"date": "2026-12-04", "input_tokens": 640000, "cached_input_tokens": 600000, "output_tokens": 11000, "total_tokens": 651000, "requests": 24, "models": {"gpt-6.3-astra": 325500, "gpt-6.1-sol": 195300}}, {"date": "2026-12-05", "input_tokens": 880000, "cached_input_tokens": 830000, "output_tokens": 14200, "total_tokens": 894200, "requests": 31, "models": {"gpt-6.3-astra": 447100, "gpt-6.1-sol": 268260}}, {"date": "2026-12-06", "input_tokens": 720000, "cached_input_tokens": 680000, "output_tokens": 12400, "total_tokens": 732400, "requests": 27, "models": {"gpt-6.3-astra": 366200, "gpt-6.1-sol": 219720}}, {"date": "2026-12-07", "input_tokens": 690000, "cached_input_tokens": 650000, "output_tokens": 11800, "total_tokens": 701800, "requests": 25, "models": {"gpt-6.3-astra": 350900, "gpt-6.1-sol": 210540}}, {"date": "2026-12-08", "input_tokens": 910000, "cached_input_tokens": 860000, "output_tokens": 15100, "total_tokens": 925100, "requests": 33, "models": {"gpt-6.3-astra": 462550, "gpt-6.1-sol": 277530}}, {"date": "2026-12-09", "input_tokens": 770000, "cached_input_tokens": 730000, "output_tokens": 13000, "total_tokens": 783000, "requests": 28, "models": {"gpt-6.3-astra": 391500, "gpt-6.1-sol": 234900}}, {"date": "2026-12-10", "input_tokens": 540000, "cached_input_tokens": 500000, "output_tokens": 9600, "total_tokens": 549600, "requests": 19, "models": {"gpt-6.3-astra": 274800, "gpt-6.1-sol": 164880}}, {"date": "2026-12-11", "input_tokens": 830000, "cached_input_tokens": 790000, "output_tokens": 13700, "total_tokens": 843700, "requests": 29, "models": {"gpt-6.3-astra": 421850, "gpt-6.1-sol": 253110}}, {"date": "2026-12-12", "input_tokens": 610000, "cached_input_tokens": 575000, "output_tokens": 10200, "total_tokens": 620200, "requests": 22, "models": {"gpt-6.3-astra": 310100, "gpt-6.1-sol": 186060}}, {"date": "2026-12-13", "input_tokens": 1020000, "cached_input_tokens": 970000, "output_tokens": 16400, "total_tokens": 1036400, "requests": 36, "models": {"gpt-6.3-astra": 518200, "gpt-6.1-sol": 310920}}], "input_tokens": 18342000, "cached_input_tokens": 17501000, "output_tokens": 158800, "reasoning_tokens": 15100, "total_tokens": 18500800, "requests": 374, "files_scanned": 0, "fetched_at": "2026-12-13T21:18:24-08:00", "error": null};
+
+    const fmtTokens = (n) => {
+      const a = Math.abs(n);
+      if (a >= 1e9) return (n/1e9).toFixed(2) + "B";
+      if (a >= 1e6) return (n/1e6).toFixed(2) + "M";
+      if (a >= 1e3) return (n/1e3).toFixed(1) + "K";
+      return String(n);
+    };
+    const pct = (value) => value == null ? "—" : value.toFixed(1) + "%";
+    const windowByKind = (kind) => (data.windows || []).find(w => w.kind === kind);
+
+    document.getElementById("sourceBadge").textContent =
+      data.source === "demo" ? "Sample data" : (data.quota_source === "api" ? "Live Codex usage API" : "Local Codex session logs");
+    document.getElementById("planBadge").textContent = (data.plan_name || "Plan") + (data.email ? " · " + data.email : "");
+    document.getElementById("cycleLine").textContent =
+      "Quota source: " + data.quota_source + (data.reset_label ? " · next reset " + data.reset_label : "");
+
+    const five = windowByKind("5h");
+    const week = windowByKind("7d");
+    document.getElementById("fivePct").textContent = pct(five ? five.used_percent : data.five_hour_percent);
+    document.getElementById("weekPct").textContent = pct(week ? week.used_percent : data.weekly_percent);
+    document.getElementById("fiveReset").textContent = five && five.reset_label ? "Resets in " + five.reset_label : "";
+    document.getElementById("weekReset").textContent = week && week.reset_label ? "Resets in " + week.reset_label : "";
+    document.getElementById("fiveBar").style.width = Math.min(100, (five ? five.used_percent : data.five_hour_percent) || 0) + "%";
+    document.getElementById("weekBar").style.width = Math.min(100, (week ? week.used_percent : data.weekly_percent) || 0) + "%";
+    document.getElementById("tokenTotal").textContent = fmtTokens(data.total_tokens);
+    document.getElementById("tokenHint").textContent = data.requests + " requests · cache " + fmtTokens(data.cached_input_tokens);
+    const cacheShare = data.total_tokens ? (100 * data.cached_input_tokens / data.total_tokens) : 0;
+    document.getElementById("tokenBar").style.width = Math.min(100, cacheShare) + "%";
+
+    const modelBody = document.getElementById("modelBody");
+    for (const m of data.models) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${m.name}</td><td>${m.pool}</td><td>${fmtTokens(m.total_tokens)}</td><td>${m.token_share.toFixed(1)}%</td><td>${m.requests}</td>`;
+      modelBody.appendChild(tr);
+    }
+
+    const dayBody = document.getElementById("dayBody");
+    for (const d of data.days) {
+      if (!d.total_tokens && !d.requests) continue;
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${d.date}</td><td>${fmtTokens(d.input_tokens)}</td><td>${fmtTokens(d.cached_input_tokens)}</td><td>${fmtTokens(d.output_tokens)}</td><td>${fmtTokens(d.total_tokens)}</td>`;
+      dayBody.appendChild(tr);
+    }
+
+    document.getElementById("foot").textContent =
+      "Fetched " + data.fetched_at + " · quota from Codex usage API or local session logs; token tables from ~/.codex/sessions";
+
+    const canvas = document.getElementById("dailyChart");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    const pad = { l: 48, r: 20, t: 20, b: 36 };
+    const days = data.days;
+    const peak = Math.max(1, ...days.map(d => d.total_tokens));
+    ctx.fillStyle = "#10161f";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#2a3342";
+    ctx.beginPath();
+    for (let i = 0; i <= 4; i++) {
+      const y = pad.t + ((h - pad.t - pad.b) * i) / 4;
+      ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y);
+    }
+    ctx.stroke();
+    const n = Math.max(1, days.length);
+    const gap = 6;
+    const barW = Math.max(4, ((w - pad.l - pad.r) - gap * (n + 1)) / n);
+    days.forEach((d, i) => {
+      const x = pad.l + gap + i * (barW + gap);
+      const cached = d.cached_input_tokens || 0;
+      const uncached = Math.max(0, (d.input_tokens || 0) - cached);
+      const output = d.output_tokens || 0;
+      const cachedH = (h - pad.t - pad.b) * (cached / peak);
+      const uncachedH = (h - pad.t - pad.b) * (uncached / peak);
+      const outputH = (h - pad.t - pad.b) * (output / peak);
+      let y = h - pad.b;
+      ctx.fillStyle = "#8b97a8";
+      ctx.fillRect(x, y - cachedH, barW, cachedH);
+      y -= cachedH;
+      ctx.fillStyle = "#10a37f";
+      ctx.fillRect(x, y - uncachedH, barW, uncachedH);
+      y -= uncachedH;
+      ctx.fillStyle = "#ffb347";
+      ctx.fillRect(x, y - outputH, barW, outputH);
+    });
+    ctx.fillStyle = "#8b97a8";
+    ctx.font = "12px sans-serif";
+    if (days.length) {
+      ctx.fillText(days[0].date.slice(5), pad.l, h - 12);
+      ctx.fillText(days[days.length-1].date.slice(5), w - pad.r - 40, h - 12);
+    }
+    ctx.fillStyle = "#8b97a8"; ctx.fillRect(pad.l, 8, 10, 10);
+    ctx.fillStyle = "#8b97a8"; ctx.fillText("Cache", pad.l + 16, 17);
+    ctx.fillStyle = "#10a37f"; ctx.fillRect(pad.l + 70, 8, 10, 10);
+    ctx.fillStyle = "#8b97a8"; ctx.fillText("Input", pad.l + 86, 17);
+    ctx.fillStyle = "#ffb347"; ctx.fillRect(pad.l + 140, 8, 10, 10);
+    ctx.fillStyle = "#8b97a8"; ctx.fillText("Output", pad.l + 156, 17);
+  </script>
+</body>
+</html>
